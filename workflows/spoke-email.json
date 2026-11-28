@@ -1,0 +1,333 @@
+{
+  "name": "cabinet-demo — Email",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const email = $input.first().json;\n\nlet fromEmail = '';\nlet fromName = '';\n\nif (typeof email.from === 'string') {\n  fromEmail = email.from || '';\n} else if (email.from && email.from.emailAddress) {\n  fromEmail = email.from.emailAddress.address || '';\n  fromName = email.from.emailAddress.name || '';\n}\n\nif (!fromEmail && email.sender) {\n  if (typeof email.sender === 'string') {\n    fromEmail = email.sender;\n  } else if (email.sender.emailAddress) {\n    fromEmail = email.sender.emailAddress.address || '';\n    fromName = fromName || email.sender.emailAddress.name || '';\n  }\n}\n\nconst subject = email.subject || '(sans objet)';\nconst bodyText = email.bodyPreview || (email.body && email.body.content) || email.body || '';\nconst conversationId = email.conversationId || '';\nconst messageId = email.id || '';\n\nconst stripHtml = (html) => String(html || '')\n  .replace(/<style[^>]*>[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<script[^>]*>[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nconst cleanBody = stripHtml(bodyText).substring(0, 2000);\n\nconst skipPatterns = [\n  /noreply@/i, /no-reply@/i, /mailer-daemon@/i, /postmaster@/i,\n  /bounce@/i, /donotreply/i, /@example\\.com/i,\n];\n\nconst shouldSkip = !fromEmail || skipPatterns.some(p => p.test(fromEmail));\n\nreturn [{ json: {\n  chatInput: `Sujet: ${subject}\\n\\n${cleanBody}`,\n  sessionId: 'email_cabinet_demo_' + (conversationId || messageId),\n  source: 'email',\n  fromEmail,\n  fromName,\n  fromPhone: '',\n  subject,\n  conversationId,\n  messageId,\n  shouldSkip,\n  receivedAt: email.receivedDateTime || new Date().toISOString()\n}}];"
+      },
+      "id": "0883e293-3fe6-4d59-9b2a-e9a29cf67955",
+      "name": "Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        1584
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "skip",
+              "leftValue": "={{ $json.shouldSkip }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b39943d2-97c9-423f-8ce6-2d74eb5945c0",
+      "name": "IF Not Skip",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        1584
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "3vEkp5PlBkRMtOD4",
+          "mode": "list",
+          "cachedResultName": "cabinet-demo — Brain — Hub IA"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "b41c3912-5da5-49a8-9b53-26113c4ce555",
+      "name": "Call Hub",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1296,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const hubOutput = $input.first().json;\nconst normalizeData = $('Normalize Email').first().json;\n\n// Signature HTML brandée Cabinet MARTIN/BERNARD\nconst signature = `\n<div style=\"margin-top:24px;padding:20px;background:#FAF7F2;border-left:3px solid #7B9B7E;font-family:Arial,sans-serif\">\n<p style=\"margin:0 0 8px;font-family:'Cormorant Garamond',Georgia,serif;font-size:16px;color:#1F2933;font-weight:500\">Cabinet Dentaire Dr MARTIN &amp; Dr BERNARD</p>\n<p style=\"margin:0 0 4px;font-size:12px;color:#6B7280\">1 rue de l'Exemple · 00000 Villedemo</p>\n<p style=\"margin:0 0 4px;font-size:12px;color:#6B7280\">Lun-Ven 9h-19h · Samedi 9h-13h</p>\n<p style=\"margin:0;font-size:12px;color:#6B7280\"><em>Cette réponse a été générée par notre assistante virtuelle. Elle est indicative et ne se substitue pas à une consultation.</em></p>\n</div>`;\n\nconst htmlBody = `\n<!DOCTYPE html>\n<html><body style=\"font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#1F2933;line-height:1.6\">\n<div style=\"padding:24px 0\">\n<p>Bonjour ${normalizeData.fromName ? normalizeData.fromName.split(' ')[0] : ''},</p>\n<div style=\"white-space:pre-wrap;font-size:15px;color:#3D4A5C\">${hubOutput.output || 'Nous avons bien reçu votre message et revenons vers vous dans les meilleurs délais.'}</div>\n${signature}\n</div>\n</body></html>`;\n\nreturn [{ json: {\n  ...hubOutput,\n  htmlBody,\n  replySubject: normalizeData.subject.startsWith('Re:') || normalizeData.subject.startsWith('RE:') ? normalizeData.subject : 'Re: ' + normalizeData.subject,\n  fromEmail: normalizeData.fromEmail,\n  fromName: normalizeData.fromName,\n  subject: normalizeData.subject,\n  conversationId: normalizeData.conversationId,\n  messageId: normalizeData.messageId,\n  chatInput: normalizeData.chatInput\n}}];"
+      },
+      "id": "0d031ec9-af67-40d7-8403-313333488ed8",
+      "name": "Format Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $json.fromEmail }}",
+        "subject": "={{ $json.replySubject }}",
+        "bodyContent": "={{ $json.htmlBody }}",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "id": "d1022d15-fa22-4d87-96dc-825ffe7ffbdb",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        1520
+      ],
+      "webhookId": "REPLACE_ME",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "microsoftOutlookOAuth2Api (à configurer)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hv",
+              "leftValue": "={{ $('Format Reply').first().json.isHighValue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3df20efc-418d-47d7-a3c6-5b2ad54c8025",
+      "name": "IF High Value",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1824,
+        1680
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst normalizeData = $('Normalize Email').first().json;\n\n// Helper de nettoyage texte pour Telegram\nconst clean = (s) => String(s || '')\n  .replace(/[\\\\]/g, '')\n  .replace(/[\\n\\r\\t]+/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .substring(0, 500);\n\n// Récupérer les classifications faites par le Hub IA dans Format Reply\n// On prend ce qui existe, on met des défauts sensés sinon\nconst fromEmail = normalizeData.fromEmail || data.fromEmail || '';\nconst fromName = normalizeData.fromName || data.fromName || '';\nconst subject = normalizeData.subject || data.subject || '(sans objet)';\n\n// Champs Hub IA (déjà calculés par Format Reply en amont)\nconst isUrgency = data.isUrgency === true;\nconst isHighTicket = data.isHighTicket === true;\nconst isRdv = data.isRdv === true;\nconst leadType = data.leadType || 'standard';\nconst praticienMentionne = data.praticienMentionne || 'non précisé';\n\n// Construire le résumé patient en utilisant le contenu de l'email\nconst patientSummary = clean(normalizeData.chatInput || '').substring(0, 300);\n\nreturn [{ json: {\n  source: 'email',\n  fromEmail,\n  fromName: fromName || 'Patient',\n  subject,\n  patientSummary,\n  isUrgency,\n  isHighTicket,\n  isRdv,\n  leadType,\n  praticienMentionne,\n  // Champs pour le message Telegram\n  notifIcon: isUrgency ? '🚨' : (isHighTicket ? '💎' : '📧'),\n  notifTitle: isUrgency \n    ? 'URGENCE DENTAIRE via EMAIL' \n    : (isHighTicket ? 'DEVIS HAUT PANIER via EMAIL' : 'LEAD EMAIL — Cabinet MARTIN/BERNARD')\n}}];"
+      },
+      "id": "24cba73a-a5fe-4d0d-a62c-4e7daa5166b4",
+      "name": "Sanitize Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        1680
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/botTELEGRAM_BOT_TOKEN/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "TELEGRAM_CHAT_ID"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.notifIcon + \" \" + $json.notifTitle + \"\\n\\nDe : \" + ($json.fromName || \"Patient\") + \" <\" + $json.fromEmail + \">\" + \"\\n\\nSujet : \" + $json.subject + \"\\nType : \" + $json.leadType + \"\\nPraticien mentionné : \" + $json.praticienMentionne + \"\\nUrgence : \" + ($json.isUrgency ? \"OUI\" : \"non\") + \"\\nHaut panier : \" + ($json.isHighTicket ? \"OUI\" : \"non\") + \"\\n\\n--- Message patient ---\\n\" + $json.patientSummary + \"\\n\\nCanal : Email contact@example.com\" }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8380d60a-bbbc-48c3-ab24-5ff54a1a0f74",
+      "name": "Notify Admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        1680
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "## cabinet-demo — Email\n\nSpoke Email Cabinet Dr Martin & Dr Bernard\n**Mailbox** : contact@example.com (shared, via Azure AD app)\n\n### Pipeline principal\nOutlook Trigger → Normalize → IF Not Skip → Call Hub → Format Reply → Send Reply\n\n### Pipeline lead capture (high-value)\nIF High Value → Sanitize → LLM Extract → Parse → Notify Yanis Telegram\n\n### Garde anti-boucle\nFiltre les emails de noreply@, mailer-daemon@, postmaster@, bounce@, et de tout @example.com (anti-auto-boucle).\n\n### Prérequis avant import\n\n1. **Shared mailbox créée** : contact@example.com\n2. **Permissions Full Access + Send As** pour contact@example.com sur cette mailbox\n3. **Credential n8n** : cabinet-demo_Outlook_ContactDentaire (cloner depuis Microsoft Outlook OAuth2 API existant, avec UPN = contact-dentaire@)\n4. **Hub IA actif** : cabinet-demo — Brain — Hub IA\n\n### À remplacer dans ce workflow après import\n- Nœud `Outlook Trigger` : sélectionner credential `cabinet-demo_Outlook_ContactDentaire`\n- Nœud `Send Reply` : même credential\n- Nœud `Call Hub` : sélectionner workflow `cabinet-demo — Brain — Hub IA`\n\n### Signature HTML brandée cabinet\nFond ivory (#FAF7F2), bordure sage (#7B9B7E), Cormorant Garamond pour le nom du cabinet. Disclaimer IA obligatoire en italique.\n\n### Latence\nLe trigger Outlook polle toutes les minutes par défaut. Acceptable pour email (vs chat temps-réel).\n\n### Tests à faire après activation\n1. Envoyer email de test depuis boîte perso\n2. Vérifier : réception par contact-dentaire@, exécution n8n verte, réponse auto reçue\n3. Tester scénario urgence → notif Telegram Yanis 🚨\n4. Tester scénario devis → notif 💎\n5. Vérifier anti-boucle : répondre à la réponse auto → le workflow doit IGNORER",
+        "height": 752,
+        "width": 1020,
+        "color": 5
+      },
+      "id": "b2e3142a-98e0-4c26-af62-02c43b00525b",
+      "name": "Doc",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        944,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [
+        736,
+        1584
+      ],
+      "id": "ec587658-25b8-49cc-95ba-9a9675ec6d19",
+      "name": "Microsoft Outlook Trigger",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "microsoftOutlookOAuth2Api (à configurer)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "IF Not Skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Not Skip": {
+      "main": [
+        [
+          {
+            "node": "Call Hub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Hub": {
+      "main": [
+        [
+          {
+            "node": "Format Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "main": [
+        [
+          {
+            "node": "IF High Value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF High Value": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Text": {
+      "main": [
+        [
+          {
+            "node": "Notify Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Microsoft Outlook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "Joah8cBN0LyEGZSb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  }
+}

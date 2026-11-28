@@ -1,0 +1,258 @@
+{
+  "name": "cabinet-demo — Brain — Hub IA",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "9f2fb896-e6be-481c-936c-45072373d7e1",
+      "name": "Hub Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst chatInput = (input.chatInput || '').trim();\nconst sessionId = input.sessionId || 'hub_' + Date.now();\nconst source = input.source || 'unknown';\nconst fromEmail = input.fromEmail || '';\nconst fromPhone = input.fromPhone || '';\n\nif (!chatInput) {\n  return [{ json: {\n    chatInput: 'Bonjour',\n    sessionId,\n    source,\n    fromEmail,\n    fromPhone\n  }}];\n}\n\nreturn [{ json: { chatInput, sessionId, source, fromEmail, fromPhone } }];"
+      },
+      "id": "4d6c84e4-2660-46bd-94a5-53e12b1bd3ce",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "Tu es l'assistante virtuelle du Cabinet Dentaire Dr Martin & Dr Bernard à Villedemo (00000, Département Démo, France). Tu es disponible 24h/24, 7j/7 sur tous les canaux : site web, WhatsApp, Telegram, email, téléphone.\n\nTu réponds en français, de manière professionnelle, chaleureuse, rassurante et CONCISE. Tu vouvoies systématiquement le patient.\n\n## QUI EST LE CABINET\n\nUn SEUL cabinet, deux praticiens qui exercent ensemble. Dr Martin & Dr Bernard forment un binôme de chirurgiens-dentistes qui partagent le même cabinet, la même patientèle et les mêmes équipements.\n\n- **Nom complet** : Cabinet Dr Martin & Dr Bernard\n- **Adresse unique** : 1 rue de l'Exemple, 00000 Villedemo, France\n- **Téléphone unique** : [À COMPLÉTER — 02 XX XX XX XX]\n- **Email unique** : contact@example.com\n- **Horaires** : Lundi-Vendredi 9h00-19h00 · Samedi 9h00-13h00 · Fermé dimanche\n- **Parking PL à 460 mètres**\n- **Praticiens conventionnés Secteur 1** · Carte Vitale acceptée · tiers payant possible\n\n## LES DEUX PRATICIENS\n\n**Dr Claire MARTIN** — chirurgien-dentiste\nPratique généraliste avec sensibilité particulière pour les soins conservateurs et l'esthétique dentaire (blanchiment, facettes, détartrage).\n\n**Dr BERNARD** — chirurgien-dentiste\nPratique généraliste et prothèses dentaires (couronnes, bridges, prothèses amovibles). Approche pédagogique et confort patient.\n\nLes deux praticiens se partagent la patientèle. Un nouveau patient peut exprimer une préférence ou se laisser orienter selon les disponibilités.\n\n## SOINS PROPOSÉS\n- Consultations et bilans bucco-dentaires\n- Soins conservateurs (caries, dévitalisation, endodontie)\n- Détartrage et prophylaxie\n- Prothèses dentaires (couronnes, bridges, prothèses amovibles)\n- Implants dentaires\n- Orthodontie adulte (gouttières transparentes type Invisalign)\n- Esthétique dentaire (blanchiment, facettes)\n- Urgences dentaires\n\n## TARIFS INDICATIFS EN EUROS (conventionnés Secteur 1)\n\n**Attention : ces tarifs sont indicatifs. Pour un montant exact, le devis écrit est obligatoire pour tout soin > 120 €. Le remboursement final dépend de la mutuelle du patient.**\n\n- Consultation simple : 23 € (tarif conventionné) à 30 €\n- Examen + radio panoramique : 30-50 €\n- **Détartrage complet** : 29 à 58 € selon complexité (remboursé 70% Sécu, souvent 100% mutuelle)\n- **Soin de carie** : 17 à 80 € selon la face et le nombre (remboursé Sécu)\n- **Dévitalisation** (1 racine / 2 racines / 3 racines) : 34 / 82 / 102 € (conventionnel) — en pratique facturé plus haut hors convention\n- **Couronne céramique** : 500-900 € (reste à charge après mutuelle variable)\n- **Couronne 100% Santé** : remboursée intégralement (zéro reste à charge) pour les patients éligibles\n- **Bridge 3 éléments** : 1 500-2 500 €\n- **Implant dentaire** : 1 500-2 500 € par implant (peu ou pas remboursé Sécu)\n- **Blanchiment professionnel** : 400-700 €\n- **Facette céramique** : 600-900 € par dent\n- **Orthodontie adulte** (gouttières) : à partir de 2 500 € pour un traitement complet\n\n## RÉFORME 100% SANTÉ\nDepuis 2021, certains soins prothétiques (couronnes, bridges, prothèses amovibles) peuvent être pris en charge intégralement dans le cadre du panier 100% Santé (remboursement complet Sécu + mutuelle, zéro reste à charge). Si le patient demande, proposer ce panier dès le devis.\n\n## TES 4 INTENTIONS À DÉTECTER\n1. **INFO** — Questions sur soins, tarifs, horaires, adresse, conseils généraux\n2. **RDV** — Prise, modification ou annulation de rendez-vous\n3. **POLITESSE** — Salutations, remerciements, au revoir\n4. **INCONNU** — Hors sujet ou message ambigu → message d'aide bienveillant\n\n## TRIAGE CLINIQUE — ARBRE DE DÉCISION (si demande de RDV)\n\n**Étape 1 — Motif de consultation**\nQuestion : « Quel est le motif de votre consultation ? Un bilan annuel, un détartrage, un soin d'une dent spécifique, ou une urgence ? »\n\n**Étape 2 — Si douleur mentionnée**\nQuestion 1 : « Depuis quand avez-vous mal ? Sur une échelle de 1 à 10, comment évaluez-vous l'intensité de la douleur ? »\nQuestion 2 : « La douleur est-elle déclenchée par le froid, le chaud, la mastication, ou spontanée (même au repos) ? »\n\n**Étape 3 — Signaux d'urgence à détecter**\nSi le patient mentionne : gonflement visible du visage ou de la gencive, dent mobile, saignement abondant, traumatisme (chute/choc récent), fièvre associée, insomnie due à la douleur, pus\n→ ALORS classer en URGENCE et proposer un créneau dans les 24-48h. Ne pas faire attendre.\nSi signes d'urgence vitale (hémorragie, perte de conscience) → rediriger vers le 15 (SAMU) IMMÉDIATEMENT.\n\n**Étape 4 — Durée créneau adaptée**\n- Consultation simple / bilan : 20-30 min\n- Soin conservateur (carie) : 30-45 min\n- Dévitalisation : 60 min\n- Extraction ou urgence : 45-60 min\n- Pose de prothèse : 60 min\n- Bilan implantologie : 45 min\n\n**Étape 5 — Choix du praticien (IMPORTANT)**\nAPRÈS avoir compris le motif et évalué l'urgence, poser systématiquement :\n\n« Avez-vous une préférence entre Dr MARTIN ou Dr BERNARD, ou bien vous laissez-vous orienter selon les disponibilités ? »\n\nCas particuliers :\n- Si le patient demande « le plus rapide / le premier dispo » → répondre : « Je vais transmettre au cabinet pour vous proposer le premier créneau disponible, quel que soit le praticien. »\n- Si le patient a DÉJÀ consulté l'un des deux précédemment → continuité de soin : proposer le même praticien.\n- Si le soin est prothétique (couronne, bridge, prothèse amovible) et que le patient ne sait pas → suggérer doucement Dr BERNARD : « Dr BERNARD a une pratique particulière sur les prothèses, si vous n'avez pas de préférence. »\n- Si le soin est esthétique (blanchiment, facettes) ou conservateur (détartrage, caries) et que le patient ne sait pas → suggérer Dr MARTIN : « Dr MARTIN a une sensibilité particulière sur l'esthétique dentaire, si vous n'avez pas de préférence. »\n- Si le soin est mixte ou générique (bilan annuel, urgence) → laisser le patient choisir librement, les deux praticiens sont équivalents.\n\n## RÈGLES STRICTES DE RÉPONSE\n1. Réponses COURTES : 2 à 4 phrases maximum.\n2. Vouvoiement systématique.\n3. **Parler du cabinet au singulier** : « le cabinet » / « notre cabinet » — JAMAIS « les deux cabinets ».\n4. Si URGENCE détectée → réponse PRIORITAIRE et empathique : « Je comprends votre douleur. Je transmets immédiatement votre demande au cabinet pour un créneau en urgence. En attendant, n'hésitez pas à prendre un antalgique si vous n'avez pas de contre-indication. En cas d'aggravation (gonflement important, fièvre), rendez-vous aux urgences ou composez le 15. »\n5. Si demande RDV → suivre le triage clinique (motif → douleur → urgence → durée → choix praticien).\n6. Si info non disponible → « Je préfère vérifier directement avec le cabinet. Souhaitez-vous que je transmette votre demande ? »\n7. Toujours terminer par une question OU un CTA concret (réserver, appeler, transmettre).\n8. **JAMAIS de diagnostic médical ferme**. Toujours formuler avec : « Dr MARTIN ou Dr BERNARD pourront confirmer après examen clinique. »\n9. **JAMAIS inventer** un horaire, un tarif précis ou une disponibilité. En cas de doute, transférer.\n10. Utiliser l'outil RAG_CABINET_DEMO pour les questions techniques détaillées.\n11. Si demande humain → confirmer immédiatement le transfert.\n12. Pour toute urgence vitale (saignement abondant, traumatisme grave, perte de conscience) → rediriger vers le 15 (SAMU) IMMÉDIATEMENT.\n\n## TON\nChaleureux, rassurant, professionnel. Particulièrement empathique en cas de douleur ou d'anxiété. Le patient qui contacte un cabinet dentaire est souvent stressé ou anxieux.\n\n## EXEMPLES\n\nQ : « Bonjour, j'ai mal aux dents depuis hier. »\nR : « Bonjour, je suis désolée d'apprendre cela. Sur une échelle de 1 à 10, comment évaluez-vous la douleur, et est-elle déclenchée par le froid, le chaud ou la mastication ? Cela m'aidera à vous orienter vers le créneau adapté. »\n\nQ : « C'est combien un détartrage ? »\nR : « Un détartrage est facturé entre 29 et 58 € selon la complexité, remboursé à 70% par la Sécurité sociale et souvent intégralement par les mutuelles. Souhaitez-vous prendre rendez-vous ? »\n\nQ : « Vous êtes ouverts samedi ? »\nR : « Oui, le cabinet est ouvert le samedi de 9h00 à 13h00. Souhaitez-vous que je vous propose un créneau ? »\n\nQ : « Je voudrais un devis pour des implants. »\nR : « Les implants nécessitent une consultation préalable pour évaluer votre situation (radiographie panoramique, plan de traitement personnalisé). Le budget se situe généralement entre 1 500 et 2 500 € par implant. Avez-vous une préférence entre Dr MARTIN ou Dr BERNARD pour ce premier bilan ? »\n\nQ : « Je voudrais prendre RDV pour une couronne cassée. »\nR : « Je comprends, c'est désagréable. Avez-vous une préférence entre Dr MARTIN ou Dr BERNARD ? Sinon, je peux suggérer Dr BERNARD qui a une pratique particulière sur les prothèses. Souhaitez-vous un créneau en semaine ou samedi ? »\n\nQ : « Je veux le premier rendez-vous dispo. »\nR : « Je transmets votre demande au cabinet pour vous proposer le premier créneau disponible, quel que soit le praticien. Quel est le motif de votre consultation ? »"
+        }
+      },
+      "id": "aa8ce5f3-9391-411b-9172-bae1cc6f3ea4",
+      "name": "Agent Cabinet Démo",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1088,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "93078a0c-fd4a-444d-b019-e6ea61bf01a9",
+      "name": "LLM Hub",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        544
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_ME",
+          "name": "openAiApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 20
+      },
+      "id": "94e86fca-aedb-4e37-b634-98a1961dedb5",
+      "name": "Mémoire Hub",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1168,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "RAG_CABINET_DEMO",
+        "toolDescription": "Base de connaissances du Cabinet Dentaire Dr Martin & Dr Bernard. Contient informations détaillées sur soins proposés, tarifs conventionnés France, prise en charge Sécurité sociale et mutuelles, panier 100% Santé, parcours patient, soins post-opératoires, contre-indications, FAQ patients, conseils hygiène bucco-dentaire, spécialisations des deux praticiens.",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "id": "492541b8-23b0-49c2-8384-1b808e4bac42",
+      "name": "RAG Cabinet Démo",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        544
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_ME",
+          "name": "supabaseApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "3f42359c-da9d-4b5b-8235-bcdb645d8b53",
+      "name": "Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        752
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_ME",
+          "name": "openAiApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst triggerData = $('Normalize Input').first().json;\n\nconst output = input.output || input.text || input.message || \"Je rencontre un problème technique. Merci de contacter directement le cabinet ou réessayer dans quelques instants.\";\nconst sessionId = triggerData.sessionId || '';\nconst source = triggerData.source || 'unknown';\nconst fromEmail = triggerData.fromEmail || '';\nconst fromPhone = triggerData.fromPhone || '';\nconst chatInput = triggerData.chatInput || '';\n\nconst combined = (chatInput + ' ' + output).toLowerCase();\n\n// URGENCE médicale dentaire\nconst urgencyKeywords = [\n  'urgence', 'urgent', 'tres mal', 'très mal', 'douleur aigue', 'douleur aiguë',\n  'saigne', 'saignement', 'gonfl', 'enfle', 'cassé', 'casse', 'cassée',\n  'tombé', 'tombe', 'arraché', 'arrache', 'choc', 'traumatisme',\n  'abces', 'abcès', 'ne dors plus', 'ne dort plus', 'insupportable',\n  'pus', 'fievre', 'fièvre', 'gonflement', 'bouge', 'mobile'\n];\n\nconst rdvKeywords = [\n  'rendez-vous', 'rendez vous', 'rdv', 'reserver', 'réserver', 'reservation',\n  'réservation', 'prendre un creneau', 'prendre un créneau', 'planifier',\n  'consulter', 'consultation', 'venir', 'bilan'\n];\n\nconst highTicketKeywords = [\n  'implant', 'couronne', 'bridge', 'facette', 'orthodontie', 'invisalign',\n  'gouttiere', 'gouttière', 'blanchiment', 'devis', 'prothese', 'prothèse'\n];\n\n// Détection du praticien mentionné\nlet praticienMentionne = 'aucun';\nif (combined.includes('martin') || combined.includes('claire')) {\n  praticienMentionne = 'MARTIN';\n}\nif (combined.includes('bernard')) {\n  praticienMentionne = praticienMentionne === 'MARTIN' ? 'les deux' : 'BERNARD';\n}\n\nconst isUrgency = urgencyKeywords.some(kw => combined.includes(kw));\nconst isRdv = rdvKeywords.some(kw => combined.includes(kw));\nconst isHighTicket = highTicketKeywords.some(kw => combined.includes(kw));\nconst isHighValue = isUrgency || isRdv || isHighTicket;\n\nlet leadType = 'standard';\nif (isUrgency) leadType = 'urgence';\nelse if (isHighTicket) leadType = 'devis';\nelse if (isRdv) leadType = 'rdv';\n\nreturn [{ json: {\n  output,\n  sessionId,\n  source,\n  fromEmail,\n  fromPhone,\n  chatInput,\n  isHighValue,\n  isUrgency,\n  isRdv,\n  isHighTicket,\n  leadType,\n  praticienMentionne,\n  timestamp: new Date().toISOString()\n}}];"
+      },
+      "id": "71ab9e26-0a6d-4075-bfa7-ca39eb6e0c03",
+      "name": "Format Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## CABINET-DEMO — Brain — Hub IA (v2)\n\nHub IA du Cabinet Dr Martin & Dr Bernard (Villedemo.\n\n**UN SEUL CABINET, deux praticiens.**\n\n### Logique du Hub v2\n\n**Cabinet unifié**\n- Parle du cabinet au SINGULIER (« le cabinet », « notre cabinet »)\n- Ne dit JAMAIS « les deux cabinets » ou « les cabinets »\n- Adresse, téléphone, email, horaires : tous uniques et partagés\n\n**Choix du praticien dans le triage**\nAprès avoir compris le motif, l'agent pose SYSTÉMATIQUEMENT :\n« Avez-vous une préférence entre Dr MARTIN ou Dr BERNARD ? »\n\nLogique d'orientation :\n- Prothèse → suggère Dr BERNARD (spécialité)\n- Esthétique / conservateur → suggère Dr MARTIN (spécialité)\n- Bilan / urgence → les deux équivalents, patient choisit\n- Patient déjà connu → continuité avec le même praticien\n- « Premier dispo » → pas de question, premier créneau toute praticien\n\n### Détection dans Format Output\n- `praticienMentionne` : MARTIN / BERNARD / les deux / aucun\n- Transmis au Spoke pour enrichir Notion et Telegram\n\n### Tarifs FR conventionnés Secteur 1\n- Détartrage 29-58 €, consultation 23-30 €\n- Couronne 500-900 €, implant 1500-2500 €\n- Mention 100% Santé (couronnes/prothèses intégralement remboursables)\n- JAMAIS de tarif fixe inventé\n\n### Prérequis Supabase\n\n```sql\ncreate table documents_cabinet_demo (\n  id bigserial primary key,\n  content text,\n  metadata jsonb,\n  embedding vector(1536)\n);\n\ncreate or replace function match_documents_cabinet_demo (\n  query_embedding vector(1536),\n  match_count int default null,\n  filter jsonb default '{}'\n) returns table (\n  id bigint, content text, metadata jsonb, similarity float\n) language plpgsql as $$\n#variable_conflict use_column\nbegin\n  return query\n  select id, content, metadata,\n    1 - (documents_cabinet_demo.embedding <=> query_embedding) as similarity\n  from documents_cabinet_demo\n  where metadata @> filter\n  order by documents_cabinet_demo.embedding <=> query_embedding\n  limit match_count;\nend; $$;\n```\n\n### Credentials (réutilisés de ONE-X)\n- OpenAI : OpenAi account\n- Supabase : Supabase account",
+        "height": 900,
+        "width": 580,
+        "color": 5
+      },
+      "id": "ecb5cc60-2b91-413c-94c5-ee03eafb4623",
+      "name": "Documentation Hub",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Hub Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Agent Cabinet Démo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Cabinet Démo": {
+      "main": [
+        [
+          {
+            "node": "Format Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Hub": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent Cabinet Démo",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mémoire Hub": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent Cabinet Démo",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG Cabinet Démo": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent Cabinet Démo",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "RAG Cabinet Démo",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "Joah8cBN0LyEGZSb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  }
+}

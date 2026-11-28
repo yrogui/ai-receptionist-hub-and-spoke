@@ -1,0 +1,254 @@
+{
+  "name": "cabinet-demo — Brain — RAG Ingestion",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ebb0ec6d-79db-4cee-bbf1-aeccc4eb2e73",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        32,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// =================================================================\n// CONFIG : URLs des 6 fichiers RAG sur GitHub\n// =================================================================\n// PRÉREQUIS : avoir poussé le dossier rag/ dans un repo GitHub public\n// Repo recommandé : OWNER/cabinet-demo-rag\n// =================================================================\n\nconst baseUrl = 'https://raw.githubusercontent.com/OWNER/REPO/main';\n\nconst files = [\n  '01_urgences.md',\n  '02_faq_generale.md',\n  '03_soins_courants.md',\n  '04_implant_esthetique.md',\n  '05_post_op.md',\n  '06_infos_pratiques.md'\n];\n\nreturn files.map(filename => ({\n  json: {\n    url: `${baseUrl}/${filename}`,\n    filename: filename\n  }\n}));"
+      },
+      "id": "fec0c916-8503-47f0-910e-4200fc02625f",
+      "name": "Generate URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "41ad1bcf-b61d-429f-a163-a9fd7fa28b8b",
+      "name": "Fetch Markdown",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        432,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// =================================================================\n// PARSE : split par --- + extraction du frontmatter YAML\n// =================================================================\n\nconst output = [];\n\nfor (let idx = 0; idx < $input.all().length; idx++) {\n  const item = $input.all()[idx];\n  const fullContent = item.json.data || item.json.body || '';\n  // Récupère le filename depuis le node Generate URLs (pairé par index)\n  const sourceFile = $('Generate URLs').all()[idx]?.json?.filename || 'unknown.md';\n  \n  // Split par --- sur sa propre ligne\n  const chunks = fullContent.split(/\\n---\\n/);\n  \n  for (const rawChunk of chunks) {\n    const chunk = rawChunk.trim();\n    if (!chunk || chunk.startsWith('# RAG Cabinet')) continue;\n    \n    // Extraire le bloc YAML entre ```yaml et ```\n    const yamlMatch = chunk.match(/```yaml\\s*([\\s\\S]*?)\\s*```/);\n    if (!yamlMatch) continue;\n    \n    const yamlContent = yamlMatch[1];\n    \n    // Parser le YAML (simple clé: valeur)\n    const metadata = { source_file: sourceFile };\n    const lines = yamlContent.split('\\n');\n    \n    for (const line of lines) {\n      const trimmed = line.trim();\n      if (!trimmed) continue;\n      \n      const colonIdx = trimmed.indexOf(':');\n      if (colonIdx === -1) continue;\n      \n      const key = trimmed.slice(0, colonIdx).trim();\n      let value = trimmed.slice(colonIdx + 1).trim();\n      \n      // Array JSON-like : [a, b, c]\n      if (value.startsWith('[') && value.endsWith(']')) {\n        value = value.slice(1, -1)\n          .split(',')\n          .map(s => s.trim())\n          .filter(s => s);\n      }\n      // Null\n      else if (value === 'null' || value === '') {\n        value = null;\n      }\n      \n      metadata[key] = value;\n    }\n    \n    // Contenu = chunk sans le bloc YAML\n    const content = chunk.replace(/```yaml[\\s\\S]*?```/, '').trim();\n    if (!content) continue;\n    \n    output.push({\n      json: {\n        pageContent: content,\n        metadata: metadata\n      }\n    });\n  }\n}\n\nconsole.log(`✅ Parsé ${output.length} chunks depuis ${$input.all().length} fichiers`);\n\nreturn output;"
+      },
+      "id": "0396690d-971a-4047-b0e9-e3abe5a6cba5",
+      "name": "Parse Chunks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "id": "c737aa19-6add-4c4b-82b1-05c0ac729a10",
+      "name": "Supabase Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        -112
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_ME",
+          "name": "supabaseApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "21ab495a-ea1a-4c87-b818-05abb21ee678",
+      "name": "OpenAI Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        96
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_ME",
+          "name": "openAiApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.pageContent }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "id",
+                "value": "={{ $json.metadata.id }}"
+              },
+              {
+                "name": "title",
+                "value": "={{ $json.metadata.title }}"
+              },
+              {
+                "name": "category",
+                "value": "={{ $json.metadata.category }}"
+              },
+              {
+                "name": "praticien",
+                "value": "={{ $json.metadata.praticien }}"
+              },
+              {
+                "name": "tags",
+                "value": "={{ $json.metadata.tags }}"
+              },
+              {
+                "name": "source_file",
+                "value": "={{ $json.metadata.source_file }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "4b6c71cd-59d5-40f4-8743-d2aed8a1fcd2",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        992,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 4000,
+        "options": {}
+      },
+      "id": "d894dccb-3ca8-4fc3-98cd-4d839885061a",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        992,
+        304
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate URLs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Markdown": {
+      "main": [
+        [
+          {
+            "node": "Parse Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Chunks": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "Joah8cBN0LyEGZSb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  }
+}

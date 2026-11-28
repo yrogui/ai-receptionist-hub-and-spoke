@@ -1,0 +1,418 @@
+{
+  "name": "cabinet-demo — Chatbot Site Web",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cabinet-demo-chat",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type"
+              }
+            ]
+          }
+        }
+      },
+      "id": "8ccf8ffc-55c7-4b9b-8950-3d6ef43eb596",
+      "name": "Webhook Chatbot",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        96,
+        560
+      ],
+      "webhookId": "REPLACE_ME"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst body = raw.body || raw;\nreturn [{ json: {\n  chatInput: (body.searchQuery || body.message || body.chatInput || body.text || 'Bonjour').trim(),\n  sessionId: body.sessionId || 'web_' + Date.now(),\n  source: 'chatbot-site',\n  fromEmail: '',\n  fromPhone: ''\n}}];"
+      },
+      "id": "91dec9d4-d601-465f-b3d9-fbf06a8116e8",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "3vEkp5PlBkRMtOD4",
+          "mode": "list",
+          "cachedResultName": "cabinet-demo — Brain — Hub IA"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "68b0f531-5e4d-49d2-9bee-3bc4afbd210d",
+      "name": "Call Hub",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ JSON.stringify({ output: $json.output, sessionId: $json.sessionId, source: $json.source, leadType: $json.leadType }) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "6a869717-9320-4f3f-8dde-89960bba84b9",
+      "name": "Respond to Browser",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hv",
+              "leftValue": "={{ $json.isHighValue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "625306d7-a472-46b8-a38f-a825fc0d1c9b",
+      "name": "IF High Value",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        816,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst clean = (s) => (s || '')\n  .replace(/\\\\/g, '')\n  .replace(/\"/g, \"'\")\n  .replace(/[\\n\\r\\t]/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .substring(0, 500);\n\nreturn [{ json: {\n  chatInput: data.chatInput || '',\n  output: data.output || '',\n  sessionId: data.sessionId || '',\n  source: data.source || 'chatbot-site',\n  isHighValue: data.isHighValue,\n  leadType: data.leadType || 'standard',\n  isUrgency: data.isUrgency || false,\n  cleanChatInput: clean(data.chatInput),\n  cleanOutput: clean(data.output)\n}}];"
+      },
+      "id": "44ad68d8-4279-4b9a-8517-bff47d77bdcf",
+      "name": "Sanitize Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0,\n  \"response_format\": {\"type\": \"json_object\"},\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Extrais les informations du patient dans cette conversation avec un cabinet dentaire français. Retourne UNIQUEMENT un objet JSON avec ces champs: contact_name (string nom ou null), phone (string téléphone ou null), email (string email ou null), motif (string: urgence/bilan/detartrage/implant/orthodontie/esthetique/prothese/autre), douleur (string: oui/non/non précisé), urgence_estimee (string: urgent/semi-urgent/programmable), creneau_souhaite (string créneau ou null), praticien_prefere (string: MARTIN/BERNARD/aucun), summary (string résumé 1-2 phrases)\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Patient: {{ $json.cleanChatInput }} --- Assistante: {{ $json.cleanOutput }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "b6150f4a-e386-41a2-8e6f-8bbc4db8ef9f",
+      "name": "LLM Extract",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1168,
+        560
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_ME",
+          "name": "openAiApi (à configurer)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sanitizeData = $('Sanitize Text').first().json;\nconst llm = $input.first().json;\n\nlet extracted = {\n  contact_name: '', phone: '', email: '',\n  motif: '', douleur: '', urgence_estimee: '',\n  creneau_souhaite: '', praticien_prefere: '',\n  summary: ''\n};\ntry {\n  const content = llm.choices[0].message.content;\n  extracted = { ...extracted, ...JSON.parse(content.replace(/```json|```/g, '').trim()) };\n} catch (e) {}\n\nreturn [{ json: {\n  chatInput: sanitizeData.chatInput || '',\n  output: sanitizeData.output || '',\n  sessionId: sanitizeData.sessionId || '',\n  source: sanitizeData.source || 'chatbot-site',\n  leadType: sanitizeData.leadType || 'standard',\n  isUrgency: sanitizeData.isUrgency || false,\n  contactName: extracted.contact_name || '',\n  phone: extracted.phone || '',\n  email: extracted.email || '',\n  motif: extracted.motif || 'non précisé',\n  douleur: extracted.douleur || 'non précisé',\n  urgenceEstimee: extracted.urgence_estimee || 'à évaluer',\n  creneauSouhaite: extracted.creneau_souhaite || 'non précisé',\n  praticienPrefere: extracted.praticien_prefere || 'aucune préférence',\n  summary: extracted.summary || (sanitizeData.chatInput || '').substring(0, 200)\n}}];"
+      },
+      "id": "fa671173-a436-4853-98e9-2c839ff3b7e8",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/botTELEGRAM_BOT_TOKEN/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "TELEGRAM_CHAT_ID"
+            },
+            {
+              "name": "text",
+              "value": "={{ ($json.isUrgency ? '🚨 URGENCE DENTAIRE — Cabinet MARTIN/BERNARD' : ($json.leadType === 'devis' ? '💎 DEVIS HAUT PANIER — Cabinet MARTIN/BERNARD' : '📅 NOUVEAU LEAD — Cabinet MARTIN/BERNARD')) + '\\n\\nPatient : ' + ($json.contactName || 'Non précisé') + '\\nTéléphone : ' + ($json.phone || 'Non précisé') + '\\nEmail : ' + ($json.email || 'Non précisé') + '\\n\\nMotif : ' + $json.motif + '\\nDouleur : ' + $json.douleur + '\\nUrgence estimée : ' + $json.urgenceEstimee + '\\nCréneau souhaité : ' + $json.creneauSouhaite + '\\nPraticien préféré : ' + $json.praticienPrefere + '\\n\\nMessage initial : ' + $json.chatInput.substring(0, 200) + '\\n\\nRésumé IA :\\n' + $json.summary + '\\n\\nCanal : Chatbot cabinet-demo.example.com' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d8250e1e-588e-4517-b1e2-3466757cd11f",
+      "name": "Notify Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        464
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_PATIENTS_DB_ID",
+          "mode": "id"
+        },
+        "title": "={{ 'Patient — ' + ($json.contactName || $json.phone || $json.chatInput.substring(0, 40)) }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Nom|rich_text",
+              "textContent": "={{ $json.contactName }}"
+            },
+            {
+              "key": "Téléphone|phone_number",
+              "phoneValue": "={{ $json.phone }}"
+            },
+            {
+              "key": "E-mail|email",
+              "emailValue": "={{ $json.email }}"
+            },
+            {
+              "key": "Motif|rich_text",
+              "textContent": "={{ $json.motif }}"
+            },
+            {
+              "key": "Urgence|rich_text",
+              "textContent": "={{ $json.urgenceEstimee }}"
+            },
+            {
+              "key": "Praticien|rich_text",
+              "textContent": "={{ $json.praticienPrefere }}"
+            },
+            {
+              "key": "Canal|rich_text",
+              "textContent": "Chatbot Site"
+            },
+            {
+              "key": "Statut|rich_text",
+              "textContent": "Nouveau"
+            },
+            {
+              "key": "Créneau souhaité|rich_text",
+              "textContent": "={{ $json.creneauSouhaite }}"
+            },
+            {
+              "key": "Notes|rich_text",
+              "textContent": "={{ $json.summary }}"
+            }
+          ]
+        },
+        "blockUi": {
+          "blockValues": [
+            {
+              "textContent": "={{ 'Conversation chatbot :\\n\\nPatient : ' + $json.chatInput + '\\nAssistante : ' + $json.output + '\\n\\n--- Extraction IA ---\\nNom : ' + ($json.contactName || 'Non détecté') + '\\nTéléphone : ' + ($json.phone || 'Non détecté') + '\\nMotif : ' + $json.motif + '\\nDouleur : ' + $json.douleur + '\\nUrgence : ' + $json.urgenceEstimee + '\\nPraticien préféré : ' + $json.praticienPrefere + '\\nCréneau souhaité : ' + $json.creneauSouhaite }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "075e0924-60bb-4d26-82a5-0ef3d3a9b4ee",
+      "name": "Notion Patients",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        672
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_ME",
+          "name": "notionApi (à configurer)"
+        }
+      },
+      "disabled": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Spoke — Chatbot Site cabinet-demo\n\n**Webhook :** POST `/cabinet-demo-chat`\n\n**URL complète :** `https://n8n.example.com/webhook/cabinet-demo-chat`\n\n### Pipeline principal\nWebhook → Normalize → Call Hub → Respond to Browser\n\n### Pipeline lead capture (high-value uniquement)\nIF High Value → Sanitize → LLM Extract (extraction patient + praticien préféré) → Parse Response\n→ Notify Telegram (avec icône urgence/devis/RDV) + Notion Patients\n\n### Adaptations spécifiques cabinet Dr MARTIN / Dr BERNARD\n1. Path webhook : `/cabinet-demo-chat`\n2. Extraction LLM inclut `praticien_prefere` (MARTIN/BERNARD/aucun)\n3. Message Telegram Yanis avec URL source `cabinet-demo.example.com`\n4. Notion : DB Patients (à créer avec colonne Praticien en plus)\n\n### Actions après import\n1. Sélectionner `cabinet-demo — Brain — Hub IA` dans le nœud `Call Hub`\n2. Créer une DB Notion 'Patients Cabinet MARTIN-BERNARD' avec colonnes :\n   Nom · Téléphone · E-mail · Motif · Urgence · **Praticien** · Canal · Statut · Créneau souhaité · Notes\n3. Mettre l'ID de la DB dans `Notion Patients` puis réactiver le nœud\n4. Tester avec un message depuis la page `cabinet-demo.example.com`",
+        "height": 520,
+        "width": 540,
+        "color": 4
+      },
+      "id": "1dd6b773-5a59-43c2-9076-3c3888b07eac",
+      "name": "Doc",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Chatbot": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Call Hub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Hub": {
+      "main": [
+        [
+          {
+            "node": "Respond to Browser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Browser": {
+      "main": [
+        [
+          {
+            "node": "IF High Value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF High Value": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Text": {
+      "main": [
+        [
+          {
+            "node": "LLM Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Extract": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Notify Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notion Patients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "Joah8cBN0LyEGZSb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  }
+}

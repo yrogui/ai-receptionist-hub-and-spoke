@@ -1,0 +1,300 @@
+{
+  "name": "cabinet-demo — Brain — Reservation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cabinet-demo-reservation",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://cabinet-demo.example.com, https://example.com"
+        }
+      },
+      "id": "ed0f5d9a-9e87-45fe-884f-4fbfb3e7eb16",
+      "name": "Webhook Reservation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -624,
+        496
+      ],
+      "webhookId": "REPLACE_ME"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================================\n// NORMALIZE & VALIDATE RDV INPUT — v3\n// Fixes:\n//   - Source URL toujours préfixée https://\n//   - Date Notion: fallback sur timestamp si null (Notion n'accepte pas null)\n//   - Flag has_date pour conditionner l'affichage côté emails\n// ==========================================================\n\nconst body = $input.first().json.body || $input.first().json || {};\n\n// Sanitize helper\nconst clean = (v, max = 500) => {\n  if (v === null || v === undefined) return null;\n  return String(v).trim().slice(0, max).replace(/[<>]/g, '');\n};\n\n// Type de consultation → label humain\nconst CONSULTATION_MAP = {\n  urgence:     { label: 'Urgence dentaire',                          emoji: '🚨', priority: 'HIGH' },\n  controle:    { label: 'Contrôle / Détartrage',                     emoji: '🦷', priority: 'NORMAL' },\n  esthetique:  { label: 'Soin esthétique (blanchiment, facettes)',   emoji: '✨', priority: 'NORMAL' },\n  implant:     { label: 'Implant / Prothèse',                        emoji: '🔩', priority: 'NORMAL' },\n  orthodontie: { label: 'Orthodontie',                               emoji: '🪥', priority: 'NORMAL' },\n  autre:       { label: 'Autre demande',                             emoji: '❓', priority: 'NORMAL' }\n};\n\nconst type = clean(body.type_consultation, 30) || 'autre';\nconst info = CONSULTATION_MAP[type] || CONSULTATION_MAP.autre;\n\n// Créneau → label humain\nconst CRENEAU_LABELS = {\n  matin: 'Matin (9h – 13h)',\n  'apres-midi': 'Après-midi (13h – 19h)',\n  indifferent: 'Indifférent'\n};\n\nconst creneau = clean(body.creneau, 20);\nconst creneauLabel = creneau ? (CRENEAU_LABELS[creneau] || creneau) : '—';\n\n// Date souhaitée → format FR + flag présence\nlet dateSouhaiteeFr = '—';\nlet hasDate = false;\nif (body.date_souhaitee) {\n  hasDate = true;\n  try {\n    const d = new Date(body.date_souhaitee);\n    dateSouhaiteeFr = d.toLocaleDateString('fr-FR', {\n      weekday: 'long',\n      year: 'numeric',\n      month: 'long',\n      day: 'numeric'\n    });\n  } catch (e) {\n    dateSouhaiteeFr = body.date_souhaitee;\n  }\n}\n\n// Timestamp Paris\nconst nowParis = new Date().toLocaleString('fr-FR', {\n  timeZone: 'Europe/Paris',\n  dateStyle: 'full',\n  timeStyle: 'short'\n});\n\nconst timestampIso = body.timestamp || new Date().toISOString();\n\n// Validation minimale\nconst errors = [];\nif (!body.prenom || body.prenom.trim().length < 2) errors.push('Prénom manquant ou trop court');\nif (!body.nom || body.nom.trim().length < 2) errors.push('Nom manquant ou trop court');\nif (!body.email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(body.email)) errors.push('Email invalide');\nif (!body.telephone) errors.push('Téléphone manquant');\nif (!body.consent) errors.push('Consentement non coché');\n\nif (errors.length > 0) {\n  throw new Error('Validation échouée : ' + errors.join(', '));\n}\n\n// Mappings Notion (doivent matcher les options Select Notion exactement)\nconst priorityNotion = info.priority === 'HIGH' ? '🚨 Urgence' : 'Normal';\n\nconst TYPE_NOTION_MAP = {\n  urgence:     'Urgence',\n  controle:    'Contrôle / Détartrage',\n  esthetique:  'Esthétique',\n  implant:     'Implant / Prothèse',\n  orthodontie: 'Orthodontie',\n  autre:       'Autre'\n};\nconst typeNotion = TYPE_NOTION_MAP[type] || 'Autre';\n\nconst CRENEAU_NOTION_MAP = {\n  matin: 'Matin',\n  'apres-midi': 'Après-midi',\n  indifferent: 'Indifférent'\n};\nconst creneauNotion = creneau ? (CRENEAU_NOTION_MAP[creneau] || 'Indifférent') : 'Indifférent';\n\n// Source URL — toujours préfixée https://\nlet sourceRaw = clean(body.source, 200) || 'cabinet-demo.example.com';\nlet sourceUrl = sourceRaw;\nif (!/^https?:\\/\\//i.test(sourceUrl)) {\n  sourceUrl = 'https://' + sourceUrl;\n}\n\n// Date Notion — fallback sur timestamp si non fournie (Notion n'accepte pas null)\nconst dateNotion = body.date_souhaitee || timestampIso;\n\nreturn {\n  json: {\n    type_consultation: type,\n    type_label: info.label,\n    type_emoji: info.emoji,\n    type_notion: typeNotion,\n    priority: info.priority,\n    priority_notion: priorityNotion,\n    praticien: clean(body.praticien, 20) || null,\n    praticien_notion: clean(body.praticien, 20) || 'Indifférent',\n    prenom: clean(body.prenom, 60),\n    nom: clean(body.nom, 60),\n    nom_complet: clean(body.prenom, 60) + ' ' + clean(body.nom, 60),\n    email: clean(body.email, 120).toLowerCase(),\n    telephone: clean(body.telephone, 20),\n    has_date: hasDate,\n    date_souhaitee_iso: body.date_souhaitee || null,\n    date_souhaitee_fr: dateSouhaiteeFr,\n    date_notion: dateNotion,\n    creneau: creneau,\n    creneau_label: creneauLabel,\n    creneau_notion: creneauNotion,\n    message: clean(body.message, 500),\n    consent: body.consent === true,\n    source: sourceUrl,\n    timestamp_iso: timestampIso,\n    timestamp_fr: nowParis,\n    user_agent: clean(body.user_agent, 200)\n  }\n};\n"
+      },
+      "id": "ac2ffdf2-88b4-4dc8-a782-abdce74a7f45",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "toRecipients": "contact@example.com",
+        "subject": "=[RDV {{ $json.type_emoji }} {{ $json.priority === 'HIGH' ? '— URGENCE' : '' }}] {{ $json.type_label }} — {{ $json.prenom }} {{ $json.nom }}",
+        "bodyContent": "=<div style=\"font-family: -apple-system, 'Segoe UI', sans-serif; max-width: 640px; color: #2B3038;\">\n\n  <div style=\"background: #7B9B7E; color: white; padding: 20px 24px; border-radius: 8px 8px 0 0;\">\n    <h1 style=\"margin: 0; font-size: 20px;\">{{ $json.type_emoji }} Nouvelle demande de RDV</h1>\n    <p style=\"margin: 4px 0 0; font-size: 14px; opacity: 0.9;\">{{ $json.timestamp_fr }}</p>\n  </div>\n\n  <div style=\"background: #FAF7F2; padding: 24px; border-radius: 0 0 8px 8px; border: 1px solid #EEE8DB; border-top: 0;\">\n\n    <h2 style=\"font-size: 16px; margin: 0 0 12px; color: #2B3038;\">Patient</h2>\n    <table style=\"width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 20px;\">\n      <tr><td style=\"padding: 6px 0; color: #5C6470; width: 140px;\">Nom complet</td><td><strong>{{ $json.prenom }} {{ $json.nom }}</strong></td></tr>\n      <tr><td style=\"padding: 6px 0; color: #5C6470;\">Email</td><td><a href=\"mailto:{{ $json.email }}\" style=\"color: #7B9B7E;\">{{ $json.email }}</a></td></tr>\n      <tr><td style=\"padding: 6px 0; color: #5C6470;\">Téléphone</td><td><a href=\"tel:{{ $json.telephone }}\" style=\"color: #7B9B7E;\">{{ $json.telephone }}</a></td></tr>\n    </table>\n\n    <h2 style=\"font-size: 16px; margin: 0 0 12px; color: #2B3038;\">Consultation demandée</h2>\n    <table style=\"width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 20px;\">\n      <tr><td style=\"padding: 6px 0; color: #5C6470; width: 140px;\">Motif</td><td><strong>{{ $json.type_label }}</strong></td></tr>\n      {{ $json.praticien ? '<tr><td style=\"padding: 6px 0; color: #5C6470;\">Praticien</td><td><strong>Dr ' + $json.praticien + '</strong></td></tr>' : '' }}\n      <tr><td style=\"padding: 6px 0; color: #5C6470;\">Date souhaitée</td><td>{{ $json.date_souhaitee_fr }}</td></tr>\n      <tr><td style=\"padding: 6px 0; color: #5C6470;\">Créneau</td><td>{{ $json.creneau_label }}</td></tr>\n    </table>\n\n    {{ $json.message ? '<h2 style=\"font-size: 16px; margin: 0 0 12px; color: #2B3038;\">Message du patient</h2><div style=\"background: white; padding: 12px 16px; border-left: 3px solid #C9A876; border-radius: 4px; font-size: 14px; line-height: 1.5; margin-bottom: 20px;\">' + $json.message + '</div>' : '' }}\n\n    <div style=\"margin-top: 24px; padding-top: 16px; border-top: 1px solid #EEE8DB; font-size: 12px; color: #5C6470;\">\n      Source : {{ $json.source }} · Reçu le {{ $json.timestamp_fr }}\n    </div>\n\n  </div>\n\n</div>",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "id": "3b207ac9-1809-4a1a-ba99-3519cf7bd0a0",
+      "name": "Email Cabinet",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        208
+      ],
+      "webhookId": "REPLACE_ME",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "microsoftOutlookOAuth2Api (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "TELEGRAM_CHAT_ID",
+        "text": "={{ $json.type_emoji }} <b>Nouveau RDV — {{ $json.type_label }}</b>\n{{ $json.priority === 'HIGH' ? '⚠️ <b>PRIORITÉ URGENCE</b>\\n' : '' }}\n👤 <b>{{ $json.prenom }} {{ $json.nom }}</b>\n📧 {{ $json.email }}\n📞 {{ $json.telephone }}\n\n📅 {{ $json.date_souhaitee_fr }}\n⏰ {{ $json.creneau_label }}\n{{ $json.praticien ? '👨‍⚕️ Dr ' + $json.praticien : '' }}\n{{ $json.message ? '\\n💬 <i>' + $json.message + '</i>' : '' }}\n\n<i>{{ $json.timestamp_fr }}</i>",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "a4e23220-ce57-4d49-950e-ddc7283fb0c1",
+      "name": "Telegram Notify",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -64,
+        368
+      ],
+      "webhookId": "REPLACE_ME",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "telegramApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "value": "4c210042-3a5d-8392-9817-01376ed92702",
+          "mode": "list",
+          "cachedResultName": "Cabinet Dentaire — RDV"
+        },
+        "title": "={{ $json.nom_complet }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Patient|title",
+              "title": "={{ $json.prenom }} {{ $json.nom }}"
+            },
+            {
+              "key": "Priorité|select",
+              "selectValue": "={{ $json.priority_notion }}"
+            },
+            {
+              "key": "Type consultation|select",
+              "selectValue": "={{ $json.type_notion }}"
+            },
+            {
+              "key": "Type consultation|select",
+              "selectValue": "={{ $json.praticien_notion }}"
+            },
+            {
+              "key": "Date souhaitée|date",
+              "date": "={{ $json.date_notion }}"
+            },
+            {
+              "key": "Créneau|select",
+              "selectValue": "={{ $json.creneau_notion }}"
+            },
+            {
+              "key": "Email|email",
+              "emailValue": "={{ $json.email }}"
+            },
+            {
+              "key": "Téléphone|phone_number",
+              "phoneValue": "={{ $json.telephone }}"
+            },
+            {
+              "key": "Message|rich_text",
+              "textContent": "={{ $json.message }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "41ebc9bb-02a2-49a0-ad56-a189c858b70f",
+      "name": "Notion CRM Cabinet",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        528
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_ME",
+          "name": "notionApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $json.email }}",
+        "subject": "=Demande de rendez-vous reçue — Cabinet Dr Martin & Dr Bernard",
+        "bodyContent": "=<div style=\"font-family: -apple-system, 'Segoe UI', sans-serif; max-width: 640px; color: #2B3038; background: #FAF7F2; padding: 0; margin: 0 auto;\">\n\n  <div style=\"background: #7B9B7E; color: white; padding: 32px 24px; text-align: center;\">\n    <h1 style=\"margin: 0; font-size: 22px; font-weight: 400; font-family: 'Cormorant Garamond', Georgia, serif;\">Votre demande est bien reçue</h1>\n    <p style=\"margin: 8px 0 0; font-size: 14px; opacity: 0.9;\">Cabinet Dr Martin &amp; Dr Bernard</p>\n  </div>\n\n  <div style=\"padding: 32px 24px;\">\n\n    <p style=\"font-size: 16px; line-height: 1.6; margin: 0 0 20px;\">\n      Bonjour {{ $json.prenom }},\n    </p>\n\n    <p style=\"font-size: 15px; line-height: 1.6; margin: 0 0 20px;\">\n      Nous avons bien reçu votre demande de rendez-vous. Le cabinet vous recontactera <strong>sous 24 heures ouvrées</strong> pour confirmer un créneau adapté à votre demande.\n    </p>\n\n    {{ $json.priority === 'HIGH' ? '<div style=\"background: #FFF4E6; border-left: 3px solid #C9A876; padding: 12px 16px; margin: 0 0 20px; border-radius: 4px; font-size: 14px;\"><strong>Demande marquée comme urgente</strong> — en cas d\\'urgence vitale, contactez immédiatement le 15 (SAMU) ou rendez-vous aux urgences les plus proches.</div>' : '' }}\n\n    <h2 style=\"font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: #7B9B7E; margin: 24px 0 12px;\">Récapitulatif</h2>\n\n    <table style=\"width: 100%; border-collapse: collapse; font-size: 14px; background: white; border-radius: 6px; overflow: hidden;\">\n      <tr>\n        <td style=\"padding: 12px 16px; color: #5C6470; width: 40%; border-bottom: 1px solid #EEE8DB;\">Motif</td>\n        <td style=\"padding: 12px 16px; border-bottom: 1px solid #EEE8DB;\"><strong>{{ $json.type_label }}</strong></td>\n      </tr>\n      {{ $json.praticien ? '<tr><td style=\"padding: 12px 16px; color: #5C6470; border-bottom: 1px solid #EEE8DB;\">Praticien souhaité</td><td style=\"padding: 12px 16px; border-bottom: 1px solid #EEE8DB;\">Dr ' + $json.praticien + '</td></tr>' : '' }}\n      <tr>\n        <td style=\"padding: 12px 16px; color: #5C6470; border-bottom: 1px solid #EEE8DB;\">Date souhaitée</td>\n        <td style=\"padding: 12px 16px; border-bottom: 1px solid #EEE8DB;\">{{ $json.date_souhaitee_fr }}</td>\n      </tr>\n      <tr>\n        <td style=\"padding: 12px 16px; color: #5C6470;\">Créneau</td>\n        <td style=\"padding: 12px 16px;\">{{ $json.creneau_label }}</td>\n      </tr>\n    </table>\n\n    <h2 style=\"font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: #7B9B7E; margin: 32px 0 12px;\">Nous contacter</h2>\n\n    <p style=\"font-size: 14px; line-height: 1.8; margin: 0;\">\n      📞 <a href=\"tel:+33XXXXXXXXX\" style=\"color: #7B9B7E; text-decoration: none;\"><strong>+212 X XX XX XX XX</strong></a><br>\n      📧 <a href=\"mailto:contact@example.com\" style=\"color: #7B9B7E; text-decoration: none;\">contact@example.com</a><br>\n      📍 [Adresse du cabinet], Casablanca\n    </p>\n\n    <p style=\"font-size: 13px; color: #5C6470; line-height: 1.5; margin: 32px 0 0; padding-top: 20px; border-top: 1px solid #EEE8DB;\">\n      Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet email.\n    </p>\n\n  </div>\n\n  <div style=\"background: #EEE8DB; padding: 16px 24px; text-align: center; font-size: 12px; color: #5C6470;\">\n    Cabinet Dr Martin &amp; Dr Bernard · 1 rue de l'Exemple, 00000 Villedemo \n  </div>\n\n</div>",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "id": "44b83743-fe61-4bcf-9083-c791dc5e814f",
+      "name": "Email Patient",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        688
+      ],
+      "webhookId": "REPLACE_ME",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "microsoftOutlookOAuth2Api (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Demande reçue. Le cabinet vous recontactera sous 24h.\",\n  \"request_id\": \"{{ $json.timestamp_iso }}\"\n}",
+        "options": {}
+      },
+      "id": "eb52a6fb-b3e6-4f91-b89d-fe3aeb427f47",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": false,\n  \"error\": \"Invalid request\"\n}",
+        "options": {}
+      },
+      "id": "4f740026-3121-42bb-ab65-06ee1e80a1f5",
+      "name": "Respond Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        896
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Reservation": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Email Cabinet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram Notify",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notion CRM Cabinet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Patient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Cabinet": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Notify": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion CRM Cabinet": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Patient": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "Joah8cBN0LyEGZSb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  }
+}

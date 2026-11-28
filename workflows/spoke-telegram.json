@@ -1,0 +1,346 @@
+{
+  "name": "cabinet-demo — Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "7705309d-9f94-479c-a564-ea629aaa4998",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        688
+      ],
+      "webhookId": "REPLACE_ME",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "telegramApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $input.first().json;\nconst text = msg?.message?.text || msg?.text || '';\nconst chatId = String(msg?.message?.chat?.id || msg?.chat?.id || '');\nconst username = msg?.message?.from?.username || msg?.from?.username || '';\nconst firstName = msg?.message?.from?.first_name || msg?.from?.first_name || '';\nconst lastName = msg?.message?.from?.last_name || msg?.from?.last_name || '';\n\n// Gérer les commandes Telegram spécifiques avec messages dédiés\nlet commandType = null;\nlet normalizedText = text.trim();\n\nif (text === '/start') commandType = 'start';\nelse if (text === '/rdv') { commandType = 'rdv'; normalizedText = 'Je souhaite prendre un rendez-vous'; }\nelse if (text === '/tarifs') { commandType = 'tarifs'; normalizedText = 'Quels sont vos tarifs ?'; }\nelse if (text === '/horaires') { commandType = 'horaires'; normalizedText = 'Quels sont vos horaires d\\'ouverture ?'; }\nelse if (text === '/urgence') { commandType = 'urgence'; normalizedText = 'J\\'ai une urgence dentaire, j\\'ai très mal'; }\n\nreturn [{ json: {\n  chatInput: normalizedText,\n  sessionId: 'tg_cabinet_demo_' + chatId,\n  source: 'telegram',\n  fromEmail: '',\n  fromPhone: '',\n  telegramChatId: chatId,\n  telegramUsername: username,\n  telegramName: (firstName + ' ' + lastName).trim(),\n  commandType: commandType,\n  isStartCommand: commandType === 'start'\n}}];"
+      },
+      "id": "bb9b85eb-d651-4f7c-ae10-a72efcdfa60c",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "3vEkp5PlBkRMtOD4",
+          "mode": "list",
+          "cachedResultName": "cabinet-demo — Brain — Hub IA"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "4d681b44-b916-44a2-881a-e14942eb7b9d",
+      "name": "Call Hub",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        352,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const hubOutput = $input.first().json;\nconst normalizeData = $('Normalize').first().json;\n\n// Override de réponse pour la commande /start (accueil dédié)\nlet outputText = hubOutput.output || \"Je rencontre un souci technique. Merci de réessayer dans quelques instants ou d'appeler le cabinet directement.\";\n\nif (normalizeData.isStartCommand) {\n  const greeting = normalizeData.telegramName ? `Bonjour ${normalizeData.telegramName.split(' ')[0]}` : 'Bonjour';\n  outputText = `🦷 *Cabinet Dr Martin & Dr Bernard*\\nVilledemo\\n\\n` +\n    `${greeting}, je suis l'assistante virtuelle du cabinet.\\n\\n` +\n    `Je peux vous aider pour :\\n` +\n    `• Prendre rendez-vous\\n` +\n    `• Connaître nos tarifs\\n` +\n    `• Vérifier nos horaires\\n` +\n    `• Orienter une urgence dentaire\\n\\n` +\n    `Nos deux praticiens, Dr Claire MARTIN et Dr BERNARD, vous reçoivent du lundi au vendredi de 9h à 19h, et le samedi de 9h à 13h.\\n\\n` +\n    `Comment puis-je vous aider aujourd'hui ?`;\n}\n\nreturn [{ json: {\n  ...hubOutput,\n  outputText,\n  telegramChatId: normalizeData.telegramChatId,\n  telegramUsername: normalizeData.telegramUsername,\n  telegramName: normalizeData.telegramName,\n  chatInput: normalizeData.chatInput,\n  commandType: normalizeData.commandType\n}}];"
+      },
+      "id": "3cd69c02-136a-4fe7-b690-dbb58296213f",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegramChatId }}",
+        "text": "={{ $json.outputText }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "7e3bb5cd-f756-42fa-a025-ceda2090ca16",
+      "name": "Reply Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        704,
+        688
+      ],
+      "webhookId": "REPLACE_ME",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "telegramApi (à configurer)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "hv",
+              "leftValue": "={{ $json.isHighValue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2735c425-e31f-424f-91b0-b64ce7bb21d3",
+      "name": "IF High Value",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        848
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst clean = (s) => (s || '')\n  .replace(/\\\\/g, '')\n  .replace(/\"/g, \"'\")\n  .replace(/[\\n\\r\\t]/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .substring(0, 500);\n\nreturn [{ json: {\n  chatInput: data.chatInput || '',\n  output: data.outputText || data.output || '',\n  sessionId: data.sessionId || '',\n  source: 'telegram',\n  isHighValue: data.isHighValue,\n  leadType: data.leadType || 'standard',\n  isUrgency: data.isUrgency || false,\n  telegramChatId: data.telegramChatId || '',\n  telegramUsername: data.telegramUsername || '',\n  telegramName: data.telegramName || '',\n  cleanChatInput: clean(data.chatInput),\n  cleanOutput: clean(data.outputText || data.output),\n  cleanTgInfo: clean('@' + (data.telegramUsername || '') + ' ' + (data.telegramName || ''))\n}}];"
+      },
+      "id": "699dfe99-d741-4da5-9a16-31429cd2c1c6",
+      "name": "Sanitize Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        848
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o-mini\",\n  \"temperature\": 0,\n  \"response_format\": {\"type\": \"json_object\"},\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Extrais les informations du patient dans cette conversation Telegram avec un cabinet dentaire français. Retourne UNIQUEMENT un objet JSON avec ces champs: contact_name (string nom ou null), phone (string téléphone ou null), email (string email ou null), motif (string: urgence/bilan/detartrage/implant/orthodontie/esthetique/prothese/autre), douleur (string: oui/non/non précisé), urgence_estimee (string: urgent/semi-urgent/programmable), creneau_souhaite (string créneau ou null), praticien_prefere (string: MARTIN/BERNARD/aucun), summary (string résumé 1-2 phrases)\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Patient {{ $json.cleanTgInfo }}: {{ $json.cleanChatInput }} --- Assistante: {{ $json.cleanOutput }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "133fa3f5-1f35-4be0-96f8-2de63e2281bb",
+      "name": "LLM Extract",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1248,
+        848
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_ME",
+          "name": "openAiApi (à configurer)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sanitizeData = $('Sanitize Text').first().json;\nconst llm = $input.first().json;\n\nlet extracted = {\n  contact_name: '', phone: '', email: '',\n  motif: 'non précisé', douleur: 'non précisé',\n  urgence_estimee: 'à évaluer', creneau_souhaite: 'non précisé',\n  praticien_prefere: 'aucune préférence',\n  summary: ''\n};\ntry {\n  const content = llm.choices[0].message.content;\n  extracted = { ...extracted, ...JSON.parse(content.replace(/```json|```/g, '').trim()) };\n} catch (e) {}\n\n// Fallback sur telegramName si LLM n'a pas trouvé de nom\nconst contactName = extracted.contact_name || sanitizeData.telegramName || '';\n\nreturn [{ json: {\n  chatInput: sanitizeData.chatInput || '',\n  output: sanitizeData.output || '',\n  sessionId: sanitizeData.sessionId || '',\n  source: 'telegram',\n  leadType: sanitizeData.leadType || 'standard',\n  isUrgency: sanitizeData.isUrgency || false,\n  telegramUsername: sanitizeData.telegramUsername || '',\n  telegramName: sanitizeData.telegramName || '',\n  contactName: contactName,\n  phone: extracted.phone || '',\n  email: extracted.email || '',\n  motif: extracted.motif || 'non précisé',\n  douleur: extracted.douleur || 'non précisé',\n  urgenceEstimee: extracted.urgence_estimee || 'à évaluer',\n  creneauSouhaite: extracted.creneau_souhaite || 'non précisé',\n  praticienPrefere: extracted.praticien_prefere || 'aucune préférence',\n  summary: extracted.summary || (sanitizeData.chatInput || '').substring(0, 200)\n}}];"
+      },
+      "id": "604657cc-58a4-41a2-9911-7d8e4bf320a7",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        848
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telegram.org/botTELEGRAM_BOT_TOKEN/sendMessage",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "TELEGRAM_CHAT_ID"
+            },
+            {
+              "name": "text",
+              "value": "={{ ($json.isUrgency ? '🚨 URGENCE DENTAIRE via TELEGRAM' : ($json.leadType === 'devis' ? '💎 DEVIS HAUT PANIER via TELEGRAM' : '📅 LEAD TELEGRAM — Cabinet MARTIN/BERNARD')) + '\\n\\nPatient : ' + ($json.contactName || 'Non précisé') + ' (@' + ($json.telegramUsername || 'sans_username') + ')' + '\\nTéléphone : ' + ($json.phone || 'Non précisé') + '\\nEmail : ' + ($json.email || 'Non précisé') + '\\n\\nMotif : ' + $json.motif + '\\nDouleur : ' + $json.douleur + '\\nUrgence estimée : ' + $json.urgenceEstimee + '\\nCréneau souhaité : ' + $json.creneauSouhaite + '\\nPraticien préféré : ' + $json.praticienPrefere + '\\n\\nMessage : ' + $json.chatInput.substring(0, 200) + '\\n\\nRésumé IA :\\n' + $json.summary + '\\n\\nCanal : Telegram @CabinetMartinBernardBot' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e2660af6-d240-4439-8168-0643b0c00539",
+      "name": "Notify Admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1648,
+        848
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "## cabinet-demo — Telegram\n\nBot dédié Cabinet Dr Martin & Dr Bernard\n**Username** : @CabinetMartinBernardBot (ou variante selon dispo)\n\n### Pipeline principal\nTelegram Trigger → Normalize → Call Hub → Format Response → Reply Telegram\n\n### Pipeline lead capture (high-value)\nIF High Value → Sanitize Text → LLM Extract → Parse Response → Notify Admin\n\n### Spécificités\n1. **Bot Telegram dédié** (pas celui de ONE-X)\n2. **Commandes natives gérées** : /start, /rdv, /tarifs, /horaires, /urgence\n3. **Accueil personnalisé** /start avec nom du patient si disponible\n4. **Extraction LLM enrichie** : motif, douleur, urgence, praticien préféré MARTIN/BERNARD\n5. **Notification Yanis structurée** avec 3 niveaux (🚨/💎/📅)\n6. **Nœud Telegram natif** pour la réponse (parse_mode Markdown, meilleur UX)\n\n### Prérequis à la configuration\n\n**Avant import** :\n1. Bot créé via @BotFather : ✅ (fait précédemment)\n2. Credential n8n créée : ✅ (`CabinetMartinBernard_Telegram_Bot`)\n3. Hub IA `cabinet-demo — Brain — Hub IA` actif : ✅\n\n**À remplacer dans ce workflow après import** :\n- Nœud `Telegram Trigger` : sélectionner la credential `CabinetMartinBernard_Telegram_Bot`\n- Nœud `Reply Telegram` : même credential\n- Nœud `Call Hub` : sélectionner le workflow `cabinet-demo — Brain — Hub IA`\n\n### Bot token One-X Yanis (pour notifs perso)\nToken hardcodé : TELEGRAM_BOT_TOKEN (bot Yanis personnel)\nchat_id : TELEGRAM_CHAT_ID\n→ C'est bien ce que l'on veut : notifications envoyées au Telegram perso de Yanis, pas au bot cabinet",
+        "height": 660,
+        "width": 540,
+        "color": 5
+      },
+      "id": "30853ac8-5d64-420d-9808-80a975f2366e",
+      "name": "Doc",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Call Hub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Hub": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Reply Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Telegram": {
+      "main": [
+        [
+          {
+            "node": "IF High Value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF High Value": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Text": {
+      "main": [
+        [
+          {
+            "node": "LLM Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Extract": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Notify Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "Joah8cBN0LyEGZSb",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  }
+}
